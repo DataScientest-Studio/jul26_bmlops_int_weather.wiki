@@ -1,41 +1,37 @@
-# Australian Weather MLOps — Final Report
+# Australian Weather MLOps
 
-This report documents the work done for the MLOps weather project.
+Predict `RainTomorrow` at an Australian weather station. Git holds code. Dataset
+blobs live in Supabase Storage. Postgres is the catalog. FastAPI serves the
+model. Nginx is the public HTTPS door. MLflow is the model registry.
 
-## What the project does
+The app runtime is **Docker Compose**. DVC stays on the host. Airflow is not in yet.
 
-It predicts whether it will rain tomorrow at a weather station in Australia.
+## Map
 
-It uses historical Australian weather data and trains a machine learning model.
-The model is served through an HTTP API.
+| Page | What it answers |
+| --- | --- |
+| [Architecture](Architecture) | Who talks to whom |
+| [Pipeline](Pipeline) | How a train/serve loop runs |
+| [Data versioning](Data-versioning) | DVC vs Postgres vs Storage |
+| [Model registry](Model-registry) | How a model becomes `champion` |
+| [Schema](Schema) | Live tables vs future tables |
+| [Model](Model) | XGBoost, splits, metrics |
+| [Setup](Setup) | First clone |
+| [Reproduction](Reproduction) | End-to-end commands |
 
-## Where the code is
+## Runtime
 
-- Repository: https://github.com/DataScientest-Studio/jul26_bmlops_int_weather
-- Main package: `src/weather_mlops/`
-- Reproducible pipeline: `dvc.yaml`
-- Docker services: `docker-compose.yml`
-
-## Repository structure
-
+```mermaid
+flowchart LR
+  client[Client / Streamlit] -->|HTTPS Basic auth| nginx[Nginx :443]
+  nginx --> api[FastAPI]
+  api -->|load alias champion| mlflow[MLflow :8080]
+  api -->|hydrate secrets| vault[Supabase Vault]
+  mlflow -->|artifacts| s3mlflow["s3://weather-mlops-mlflow"]
+  host[Host DVC] -->|restore CSVs| s3dvc["s3://weather-mlops-dvc"]
+  register[register-dataset] --> catalog[(dataset_versions)]
+  register --> s3dvc
 ```
-src/weather_mlops/
-  config/        # settings loaded from .env
-  data/          # merge, preprocess, versioning, Open-Meteo fetcher
-  models/        # training, evaluation, predict
-  api/           # FastAPI app
 
-scripts/         # one-time helpers (Kaggle download, Supabase load)
-supabase/        # canonical schema and migrations
-docker/          # Dockerfiles for ingestion, preprocess, api
-data/            # DVC outputs (not in Git)
-models/          # trained model artifact (not in Git)
-reports/metrics/ # train.json, validation.json, evaluation.json (not in Git)
-```
-
-## Where to start
-
-- New to the project? Read [Setup.md](Setup.md).
-- Want to know how data flows? Read [Pipeline.md](Pipeline.md).
-- Want the numbers? Read [Model.md](Model.md).
-- Want to run everything end-to-end? Read [Reproduction.md](Reproduction.md).
+README in the code repo is the runbook. This wiki is the architecture story.
+The SQL lives in `supabase/schema.sql`.

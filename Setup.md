@@ -1,84 +1,38 @@
 # Setup
 
-This page lists the commands to install and run the project locally.
-
 ## Requirements
 
-- Python 3.13 (pinned in `.python-version`)
-- `uv` for dependency management
-- Docker and Docker Compose (only needed for container runs)
+- Python 3.13 (`.python-version`)
+- `uv`
+- Docker / Docker Compose (OrbStack or Docker Desktop)
+- DVC on the host (`uv` env is enough)
 
 ## Install
 
 ```bash
+git clone https://github.com/DataScientest-Studio/jul26_bmlops_int_weather.git
+cd jul26_bmlops_int_weather
 uv sync
-```
-
-## Configure secrets
-
-```bash
 cp .env.example .env
 ```
 
-Open `.env` and fill in the placeholder values. The file `.env` is ignored by Git.
-
-## Configure DVC remote
+Put only `SUPABASE_URL` and `SUPABASE_KEY` in `.env`. Do not commit it. S3 keys
+and API basic auth live in Vault.
 
 ```bash
 make dvc-config
-```
-
-This reads the Supabase credentials from `.env` and writes them to `.dvc/config.local`.
-
-## Pull data from DVC
-
-```bash
-make pull
-```
-
-This downloads the raw data, processed splits, model, metrics, and predictions from Supabase Storage.
-
-## Run the pipeline
-
-```bash
-make repro
-```
-
-This runs the seven DVC stages defined in `dvc.yaml`.
-
-## Run the API
-
-```bash
+make dvc-pull
+make test
 make api
+curl -k https://127.0.0.1/health
 ```
 
-The API is then available at `http://127.0.0.1:8000/docs`.
+| Want | Command |
+| --- | --- |
+| Public HTTPS + rate limits | `make api` / `make up` |
+| MLflow UI | `http://127.0.0.1:8080` after `make mlflow` or `make up` |
+| Streamlit | `make streamlit` → `http://127.0.0.1:8501` |
+| Stop | `make down` |
 
-## Run with Docker
-
-```bash
-make docker-build
-make docker-up
-```
-
-This builds and starts the three Docker services: `ingestion`, `preprocess`, `api`.
-
-To stop them:
-
-```bash
-make docker-down
-```
-
-To run only the API (when the model is already trained):
-
-```bash
-make docker-api
-```
-
-## Verify the install
-
-```bash
-make check
-```
-
-This runs the linter, format check, and unit tests.
+The API is not published on the host. Open `https://127.0.0.1/docs` (`curl -k`).
+Full command table: [README](https://github.com/DataScientest-Studio/jul26_bmlops_int_weather#readme).

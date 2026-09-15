@@ -1,57 +1,66 @@
 # Architecture
 
-This page lists the parts of the system and how they fit together.
+Compose is the only app runtime. There is no trainer container. Training is
+`POST /train` on the API, reached through Nginx.
 
-## Parts in the repository
+## Pieces
 
-| Part | Path | Purpose |
-|---|---|---|
-| Source code | `src/weather_mlops/` | All reproducible Python code |
-| DVC pipeline | `dvc.yaml` | Stages that build the dataset and train the model |
-| Makefile | `Makefile` | Local entry points |
-| Docker | `docker-compose.yml` | Three services: ingestion, preprocess, api |
-| API | `src/weather_mlops/api/main.py` | FastAPI service on port 8000 |
-| Database schema | `supabase/schema.sql` | Tables and Storage bucket |
+| Piece | Path | Role |
+| --- | --- | --- |
+| FastAPI | `src/weather_mlops/api/main.py` | `/health`, `/predict`, `/predict/live_data`, `/train` |
+| HTTP Basic | Vault → API process env | Protects predict and train. `/health` stays open |
+| Nginx | `docker/nginx/` | TLS, HTTP→HTTPS, per-IP rate limits. Public edge |
+| MLflow | `docker/mlflow/` | Tracking + registry on `127.0.0.1:8080`. Not behind Nginx |
+| Streamlit | `src/weather_mlops/demo/` | Three screens. Calls Nginx. No `SUPABASE_KEY` |
+| DVC | host `make dvc-*` | Restore dataset blobs. Not the production catalog |
+| Postgres | `supabase/schema.sql` | Observations + dataset lineage |
+| Storage | buckets `weather-mlops-dvc`, `weather-mlops-mlflow` | Immutable snapshots + MLflow artifacts |
 
-## DVC pipeline stages
+## Compose services
 
-The `dvc.yaml` file defines seven stages. They run in order.
+| Service | Type | Profile |
+| --- | --- | --- |
+| `ingestion` | job | default |
+| `preprocess` | job | default |
+| `api` | long-running, internal | default |
+| `nginx` | long-running, `:80`/`:443` | `gateway` |
+| `mlflow` | long-running, `:8080` | `mlflow` |
+| `streamlit` | long-running, `:8501` | `streamlit` |
+| `test` | job | `test` |
 
-| # | Stage | What it does |
-|---|---|---|
-| 1 | `merge_raw` | Combines the Kaggle seed with Open-Meteo snapshots |
-| 2 | `versioning` | Writes size, MD5, and SHA256 for the merged CSV |
-| 3 | `preprocess` | Cleans rows, sorts by date, builds train/validation/test splits |
-| 4 | `training` | Trains an XGBoost model on the train split |
-| 5 | `validation` | Scores the model on the validation split |
-| 6 | `evaluation` | Scores the model on the test split |
-| 7 | `predict` | Predicts one sample using the trained model |
+`make up` / `make api` start MLflow, wait for a healthy API, then put Nginx in front.
 
-## Docker services
+## Request path
 
-`docker-compose.yml` defines three services.
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant N as Nginx
+  participant A as FastAPI
+  participant V as Vault
+  participant M as MLflow
+  C->>N: POST /predict (HTTPS)
+  N->>N: TLS + rate limit
+  N->>A: proxy
+  A->>A: HTTP Basic
+  Note over A,V: secrets hydrated at API startup
+  A->>M: models:/weather-rainfall-classifier@champion
+  alt registry reachable
+    M-->>A: sklearn model + version
+  else fallback
+    A->>A: best_model.joblib then rain_classifier.joblib
+  end
+  A-->>C: prediction + model alias/version
+```
 
-| Service | Type | What it does |
-|---|---|---|
-| `ingestion` | One-shot job | Builds the raw CSV |
-| `preprocess` | One-shot job | Builds the train/validation/test splits |
-| `api` | Long-running | Serves the HTTP API on port 8000 |
+## Code map
 
-`preprocess` waits for `ingestion` to finish. `api` waits for `preprocess` to finish.
-
-## API endpoints
-
-The FastAPI app at `src/weather_mlops/api/main.py` exposes:
-
-- `GET /health` — checks the API and reports if a trained model exists.
-- `POST /predict` — predicts rain tomorrow from weather values provided by the caller.
-- `POST /predict/live_data` — predicts rain tomorrow using weather fetched live from Open-Meteo for a given location.
-- `POST /train` — retrains the model with XGBoost settings passed in the request body.
-
-## Supabase tables
-
-The schema in `supabase/schema.sql` creates:
-
-- `public.weather_observations` — one row per weather observation.
-- `public.dataset_versions` — metadata for each dataset version.
-- Private Storage bucket `weather-mlops-dvc` — used as the DVC remote.
+| Concern | Module |
+| --- | --- |
+| Endpoints | `src/weather_mlops/api/main.py` |
+| Local TLS skip (self-signed Nginx) | `src/weather_mlops/api/http.py` |
+| Champion load | `src/weather_mlops/models/predict.py` |
+| Register run | `src/weather_mlops/models/tracking.py` |
+| Promote alias | `src/weather_mlops/models/comparison.py` |
+| Catalog upsert | `src/weather_mlops/data/database.py` |
+| Vault | `src/weather_mlops/security/` + `scripts/with_vault_env.py` |

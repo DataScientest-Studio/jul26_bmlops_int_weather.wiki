@@ -1,100 +1,55 @@
 # Pipeline
 
-This page describes how data moves through the system, from raw input to trained model.
+Daily runtime is Compose, not `dvc repro`. DVC stages still exist for publishing
+pointer hashes (`make dvc-repro`). Training is never a container startup step.
 
-## Input data
+## Runtime loop
 
-Two sources feed the pipeline:
-
-1. The Kaggle WeatherAUS dataset. It is the historical seed. It is downloaded once and stored in DVC.
-2. Open-Meteo snapshots. They are added under `data/raw/incremental/` as JSON and CSV files.
-
-## Pipeline steps
-
-The steps below are defined in `dvc.yaml` and run in order.
-
-### Step 1 — Merge raw data
-
-Script: `weather_mlops.data.merge_raw`
-
-Reads `data/raw/weatherAUS.csv` and `data/raw/incremental/`.
-Writes `data/raw/weatherAUS_current.csv`.
-
-### Step 2 — Dataset versioning
-
-Script: `weather_mlops.data.versioning`
-
-Reads `data/raw/weatherAUS_current.csv`.
-Writes `data/metadata/weatherAUS.json` with the file size, MD5, and SHA256.
-
-### Step 3 — Preprocess
-
-Script: `weather_mlops.data.preprocess`
-
-Reads the merged CSV. Drops rows with a missing `RainTomorrow`. Sorts by date. Removes `Date` from the model features. Maps `RainTomorrow` to 0 and 1.
-
-Writes six files:
-
-- `data/processed/X_train.csv`
-- `data/processed/y_train.csv`
-- `data/processed/X_validation.csv`
-- `data/processed/y_validation.csv`
-- `data/processed/X_test.csv`
-- `data/processed/y_test.csv`
-
-The split fractions come from `params.yaml`: train 0.7, validation 0.15, test 0.15.
-
-### Step 4 — Train
-
-Script: `weather_mlops.models.training`
-
-Reads the train split. Trains an XGBoost classifier.
-
-Writes:
-
-- `models/rain_classifier.joblib` — the trained model.
-- `reports/metrics/train.json` — training metrics.
-
-The hyperparameters come from `params.yaml`:
-
-- `n_estimators`: 250
-- `max_depth`: 4
-- `learning_rate`: 0.05
-- `subsample`: 0.9
-- `colsample_bytree`: 0.9
-
-### Step 5 — Validation
-
-Script: `weather_mlops.models.evaluation`
-
-Reads the validation split and the trained model.
-Writes `reports/metrics/validation.json`.
-
-### Step 6 — Evaluation (test set)
-
-Script: `weather_mlops.models.evaluation`
-
-Reads the test split and the trained model.
-Writes `reports/metrics/evaluation.json`.
-
-### Step 7 — Predict one sample
-
-Script: `weather_mlops.models.predict`
-
-Reads `sample_prediction.json` and the trained model.
-Writes `data/predictions/sample_prediction.json`.
-
-## How to run a single step
-
-Each step has a Makefile target:
-
-```bash
-make merge-raw
-make preprocess
-make train          # calls POST /train on the running API
-make validate
-make evaluate
-make predict
+```mermaid
+flowchart TD
+  up["make up"] --> ingest[ingestion job]
+  ingest --> pre[preprocess job]
+  pre --> api[API healthy]
+  api --> nginx[Nginx]
+  nginx --> train["make train / POST /train"]
+  train --> val["make validate"]
+  val --> cmp["make compare"]
+  cmp --> eval["make evaluate"]
+  nginx --> predict["POST /predict"]
 ```
 
-`make repro` runs the full DVC DAG.
+`make pipeline` is `train → validate → compare → evaluate`.
+
+## Data build
+
+| Step | How | Writes |
+| --- | --- | --- |
+| Merge seed + Open-Meteo | ingestion job / `merge_raw` | `data/raw/weatherAUS_current.csv` |
+| Version raw file | `version_raw` | `data/metadata/weatherAUS.json` |
+| Splits | preprocess job | `data/processed/X_*.csv`, `y_*.csv`, `manifest.json` |
+| Catalog | `make register-dataset` | Storage snapshot + `dataset_versions` |
+
+Split is chronological: 70% train / 15% validation / 15% test (`params.yaml`).
+
+## Train / serve
+
+| Step | How | Writes |
+| --- | --- | --- |
+| Train | `POST /train` (`src/weather_mlops/models/training.py`) | `models/rain_classifier.joblib`, train metrics, MLflow candidate |
+| Validate | `src/weather_mlops/models/evaluation.py` | `reports/metrics/validation.json` |
+| Promote | `src/weather_mlops/models/comparison.py` | alias `champion`, `best_model.joblib` |
+| Evaluate | same evaluation module, test split | `reports/metrics/evaluation.json` |
+| Predict | API or `scripts/predict_via_api.py` | JSON through Nginx |
+
+Host DVC `predict_sample` still exists for pointer publishing. Live predict goes
+through Nginx, not that stage.
+
+## Makefile
+
+| You want | Command |
+| --- | --- |
+| Ingest + preprocess + API + Nginx + MLflow | `make up` |
+| API + Nginx (data already there) | `make api` |
+| Retrain + promote + test metrics | `make pipeline` |
+| Restore blobs | `make dvc-config && make dvc-pull` |
+| Tests including live TLS/429 | `make test` |

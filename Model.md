@@ -1,22 +1,16 @@
 # Model
 
-This page describes the model and the numbers we measured.
+XGBoost classifier. Training: `src/weather_mlops/models/training.py`.
 
-## Model type
-
-XGBoost classifier. The training script is `src/weather_mlops/models/training.py`.
-
-The training pipeline uses a scikit-learn `ColumnTransformer` with:
-
-- A `SimpleImputer` with `strategy="median"` for numeric features.
-- A `SimpleImputer` with `strategy="most_frequent"` followed by a `OneHotEncoder` for the categorical `Location` column.
+Pipeline: scikit-learn `ColumnTransformer` — median impute for numerics;
+most-frequent + `OneHotEncoder` for `Location`.
 
 ## Hyperparameters
 
 Source: `params.yaml`.
 
 | Parameter | Value |
-|---|---|
+| --- | --- |
 | `n_estimators` | 250 |
 | `max_depth` | 4 |
 | `learning_rate` | 0.05 |
@@ -24,26 +18,24 @@ Source: `params.yaml`.
 | `colsample_bytree` | 0.9 |
 | `RANDOM_STATE` | 42 |
 
-## Train / validation / test split
+## Split
 
-Source: `params.yaml`.
+Chronological. Test is the most recent period.
 
 | Split | Fraction |
-|---|---|
+| --- | --- |
 | Train | 0.70 |
 | Validation | 0.15 |
 | Test | 0.15 |
 
-The split is chronological. The test split is the most recent period.
-
 ## Current metrics
 
-Source: `reports/metrics/*.json`.
+Source: `reports/metrics/*.json` (published baseline).
 
 ### Training set
 
 | Metric | Value |
-|---|---|
+| --- | --- |
 | Rows | 99,569 |
 | Accuracy | 0.8100 |
 | Precision | 0.5549 |
@@ -54,7 +46,7 @@ Source: `reports/metrics/*.json`.
 ### Validation set
 
 | Metric | Value |
-|---|---|
+| --- | --- |
 | Rows | 21,336 |
 | Accuracy | 0.8201 |
 | Precision | 0.5433 |
@@ -65,7 +57,7 @@ Source: `reports/metrics/*.json`.
 ### Test set
 
 | Metric | Value |
-|---|---|
+| --- | --- |
 | Rows | 21,337 |
 | Accuracy | 0.7896 |
 | Precision | 0.5405 |
@@ -73,24 +65,20 @@ Source: `reports/metrics/*.json`.
 | F1 | 0.6354 |
 | ROC-AUC | 0.8660 |
 
-## How to retrain
+Promotion uses validation ROC-AUC with recall ≥ 0.75. Test 0.866 is the published
+bar, not the live alias gate. See [Model registry](Model-registry).
 
-With the API running on port 8000:
+## Retrain
 
 ```bash
+make api
 make train
 ```
 
-Or with custom hyperparameters:
+Or:
 
 ```bash
 make train TRAIN_PARAMS='{"n_estimators": 400, "max_depth": 6}'
 ```
 
-The API also accepts the call directly:
-
-```bash
-curl -X POST http://localhost:8000/train \
-  -H "Content-Type: application/json" \
-  -d '{}'
-```
+Calls go to Nginx (`https://127.0.0.1/train`), not `:8000`.
