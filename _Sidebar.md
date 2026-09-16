@@ -2,6 +2,7 @@
 - [Home](Home)
 - [Architecture](Architecture)
 - [Pipeline](Pipeline)
+- [Airflow](Airflow)
 - [Data versioning](Data-versioning)
 - [Model registry](Model-registry)
 - [Schema](Schema)

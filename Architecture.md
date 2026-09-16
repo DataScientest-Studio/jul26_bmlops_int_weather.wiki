@@ -27,8 +27,11 @@ Compose is the only app runtime. There is no trainer container. Training is
 | `mlflow` | long-running, `:8080` | `mlflow` |
 | `streamlit` | long-running, `:8501` | `streamlit` |
 | `test` | job | `test` |
+| Airflow stack | separate Compose under `airflow/` | own profile — see [Airflow](Airflow) |
 
 `make up` / `make api` start MLflow, wait for a healthy API, then put Nginx in front.
+`make airflow-up` brings up the orchestrator on a separate Docker network and
+joins it to `weather_network` for the DAG to reach nginx/api.
 
 ## Request path
 

@@ -37,13 +37,13 @@ erDiagram
   }
 ```
 
-## Future (empty in app code)
+## Future (not yet wired)
 
 | Table | Intended for | Not yet |
 | --- | --- | --- |
 | `model_versions` | Postgres mirror of MLflow | registry is MLflow only |
 | `predictions` | request log + drift features | API does not insert |
-| `drift_reports` | Evidently | waits on Airflow |
+| `drift_reports` | Evidently | orchestrator (Airflow) is in, drift consumer is not |
 
 Do not treat those three as the current serving path.
 

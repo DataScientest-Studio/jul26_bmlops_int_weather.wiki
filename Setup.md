@@ -32,7 +32,24 @@ curl -k https://127.0.0.1/health
 | Public HTTPS + rate limits | `make api` / `make up` |
 | MLflow UI | `http://127.0.0.1:8080` after `make mlflow` or `make up` |
 | Streamlit | `make streamlit` → `http://127.0.0.1:8501` |
+| Scheduled DAG | `make airflow-up` → `http://127.0.0.1:8081` — see [Airflow](Airflow) |
 | Stop | `make down` |
 
 The API is not published on the host. Open `https://127.0.0.1/docs` (`curl -k`).
 Full command table: [README](https://github.com/DataScientest-Studio/jul26_bmlops_int_weather#readme).
+
+## Airflow
+
+`airflow/.env` is personal (Postgres admin, Airflow admin, `FERNET_KEY`). Copy
+the template and generate the Fernet key:
+
+```bash
+cp airflow/.env.example airflow/.env
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# paste the output as FERNET_KEY in airflow/.env
+make airflow-up
+```
+
+DAG is paused at creation. Login at `http://127.0.0.1:8081` with
+`AIRFLOW_ADMIN` / `AIRFLOW_PW` from `airflow/.env`, then unpause
+`weather_pipeline`.

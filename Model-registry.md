@@ -2,6 +2,8 @@
 
 Models are versioned in **MLflow**, not in Postgres. The serving name is
 `weather-rainfall-classifier`. The production pointer is the alias **`champion`**.
+Promotion happens via `make compare`, or daily at 22:00 UTC by the
+[Airflow](Airflow) DAG.
 
 `public.model_versions` exists in schema.sql for later. Nothing writes it yet.
 

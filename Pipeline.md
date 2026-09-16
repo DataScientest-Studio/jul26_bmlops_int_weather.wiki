@@ -53,3 +53,13 @@ through Nginx, not that stage.
 | Retrain + promote + test metrics | `make pipeline` |
 | Restore blobs | `make dvc-config && make dvc-pull` |
 | Tests including live TLS/429 | `make test` |
+| Scheduled daily DAG | `make airflow-up` then unpause `weather_pipeline` — see [Airflow](Airflow) |
+
+The DAG runs the same five stages (`ingestion → preprocessing → training →
+evaluation → compare`) on a daily cron (`0 22 * * *`) inside Docker containers.
+
+## Known caveat: Open-Meteo timeout
+
+`open_meteo.py:72` defaults `timeout_seconds=30`. The archive endpoint can take
+close to a minute; intermittent `ReadTimeout`. The DAG retries 3× with a
+1-minute delay. Raise the default.

@@ -21,6 +21,8 @@ make pipeline                 # train → validate → compare → evaluate
 make predict
 ```
 
+For the daily scheduled version, run `make airflow-up` — see [Airflow](Airflow).
+
 Refresh Open-Meteo and rebuild splits:
 
 ```bash
