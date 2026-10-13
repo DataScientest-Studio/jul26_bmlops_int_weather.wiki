@@ -24,12 +24,13 @@ flowchart TD
 
 | Step | How | Writes |
 | --- | --- | --- |
+| Fill gap after Kaggle seed | `make backfill-open-meteo` (once, resumable, 90-day chunks) | `data/raw/incremental/` |
 | Merge seed + Open-Meteo | ingestion job / `merge_raw` | `data/raw/weatherAUS_current.csv` |
 | Version raw file | `version_raw` | `data/metadata/weatherAUS.json` |
 | Splits | preprocess job | `data/processed/X_*.csv`, `y_*.csv`, `manifest.json` |
 | Catalog | `make register-dataset` | Storage snapshot + `dataset_versions` |
 
-Split is chronological: 70% train / 15% validation / 15% test (`params.yaml`).
+Splits are by date, newest data is test. Windows: [Model → Split](Model#split).
 
 ## Train / serve
 
@@ -41,8 +42,7 @@ Split is chronological: 70% train / 15% validation / 15% test (`params.yaml`).
 | Evaluate | same evaluation module, test split | `reports/metrics/evaluation.json` |
 | Predict | API or `scripts/predict_via_api.py` | JSON through Nginx |
 
-Host DVC `predict_sample` still exists for pointer publishing. Live predict goes
-through Nginx, not that stage.
+Ignore the DVC stage `predict_sample`; real predictions always go through Nginx.
 
 ## Makefile
 
@@ -52,14 +52,17 @@ through Nginx, not that stage.
 | API + Nginx (data already there) | `make api` |
 | Retrain + promote + test metrics | `make pipeline` |
 | Restore blobs | `make dvc-config && make dvc-pull` |
-| Tests including live TLS/429 | `make test` |
-| Scheduled daily DAG | `make airflow-up` then unpause `weather_pipeline` — see [Airflow](Airflow) |
+| Tests, incl. live HTTPS + rate-limit (HTTP 429) | `make test` |
+| Scheduled daily DAG | `make airflow-up` then unpause `weather_pipeline` and `weather_retrain` — see [Airflow](Airflow) |
+| Prometheus + Grafana | `make monitoring` — see [Monitoring](Monitoring) |
+| Evidently on host | `make evidently` |
+| First champion from Kaggle | `make baseline` — see [Model registry](Model-registry) |
 
-The DAG runs the same five stages (`ingestion → preprocessing → training →
-evaluation → compare`) on a daily cron (`0 22 * * *`) inside Docker containers.
+On a schedule, [Airflow](Airflow) runs these steps for you.
 
 ## Known caveat: Open-Meteo timeout
 
-`open_meteo.py:72` defaults `timeout_seconds=30`. The archive endpoint can take
-close to a minute; intermittent `ReadTimeout`. The DAG retries 3× with a
-1-minute delay. Raise the default.
+The daily fetch in `src/weather_mlops/data/open_meteo.py` defaults to
+`timeout_seconds=30`. The archive endpoint can take close to a minute, so
+`ReadTimeout` happens now and then. The DAG retries 3× with a 1-minute delay.
+Backfill uses 60 s. Both paths retry HTTP 429 (rate limit).

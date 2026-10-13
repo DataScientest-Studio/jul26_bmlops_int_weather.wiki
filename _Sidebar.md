@@ -1,13 +1,14 @@
 **Wiki**
 - [Home](Home)
+- [Setup](Setup)
 - [Architecture](Architecture)
 - [Pipeline](Pipeline)
 - [Airflow](Airflow)
+- [Monitoring](Monitoring)
 - [Data versioning](Data-versioning)
 - [Model registry](Model-registry)
 - [Schema](Schema)
 - [Model](Model)
-- [Setup](Setup)
 - [Reproduction](Reproduction)
 
 **Repo**

@@ -16,8 +16,13 @@ uv sync
 cp .env.example .env
 ```
 
-Put only `SUPABASE_URL` and `SUPABASE_KEY` in `.env`. Do not commit it. S3 keys
-and API basic auth live in Vault.
+Fill `SUPABASE_URL` and `SUPABASE_KEY` (the secret / service-role key — ask the
+project owner). Do not commit `.env`. Every other secret (S3 keys, API login,
+Airflow and Grafana admins) comes from Supabase Vault.
+
+**Delete or comment out the four `AIRFLOW_API_*` / `GF_SECURITY_ADMIN_*` lines.**
+A value in `.env` wins over Vault, so the `<...>` placeholders would become
+the real logins.
 
 ```bash
 make dvc-config
@@ -35,21 +40,12 @@ curl -k https://127.0.0.1/health
 | Scheduled DAG | `make airflow-up` → `http://127.0.0.1:8081` — see [Airflow](Airflow) |
 | Stop | `make down` |
 
-The API is not published on the host. Open `https://127.0.0.1/docs` (`curl -k`).
+The API port is not opened on the host; go through Nginx:
+`https://127.0.0.1/docs`. The certificate is self-signed, so the browser warns
+and `curl` needs `-k`.
 Full command table: [README](https://github.com/DataScientest-Studio/jul26_bmlops_int_weather#readme).
 
 ## Airflow
 
-`airflow/.env` is personal (Postgres admin, Airflow admin, `FERNET_KEY`). Copy
-the template and generate the Fernet key:
-
-```bash
-cp airflow/.env.example airflow/.env
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-# paste the output as FERNET_KEY in airflow/.env
-make airflow-up
-```
-
-DAG is paused at creation. Login at `http://127.0.0.1:8081` with
-`AIRFLOW_ADMIN` / `AIRFLOW_PW` from `airflow/.env`, then unpause
-`weather_pipeline`.
+Optional. Needs extra env files and running services — follow
+[Airflow → Run it](Airflow#run-it).

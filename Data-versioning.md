@@ -10,6 +10,11 @@ Three layers. They are not interchangeable.
 
 DVC is not the production catalog. The catalog is Postgres.
 
+DVC tracks the Kaggle seed, `data/raw/incremental/` (Open-Meteo backfill),
+`data/raw/open_meteo_Singapore/` (drift fixture), the stage outputs in
+`dvc.yaml` (merged raw, splits, metrics) and the served model
+`models/best_model.joblib`.
+
 ## Identities
 
 | Object | Identity | Notes |
@@ -17,7 +22,6 @@ DVC is not the production catalog. The catalog is Postgres.
 | Observation | `(date, location)` | PK on `weather_observations` |
 | Dataset snapshot | `(dataset_name, sha256)` | PK on `dataset_versions` |
 | Processed training set | combined CSV sha256 in `data/processed/manifest.json` | what `/train` logs as `dataset_sha256` |
-| Ingestion batch | `(batch_date, sha256)` | `ingestion_batches` |
 
 Same sha256 uploaded twice is a no-op. Storage keys look like `raw/<sha>/...` and `processed/<sha>/...`.
 
@@ -27,9 +31,11 @@ Same sha256 uploaded twice is a no-op. Storage keys look like `raw/<sha>/...` an
 make register-dataset
 ```
 
-Default `--kind all` hashes the raw CSV plus the six processed splits and
-`manifest.json` under one combined CSV hash. That hash is the dataset identity
-training records.
+Default `--kind all` registers two rows in `dataset_versions`:
+
+- `raw`: sha256 of `data/raw/weatherAUS_current.csv`
+- `processed`: one combined hash of the six split CSVs (from `manifest.json`).
+  This is the dataset ID training saves as `dataset_sha256`.
 
 ```mermaid
 flowchart TD

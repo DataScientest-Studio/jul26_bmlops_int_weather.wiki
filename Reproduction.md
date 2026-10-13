@@ -6,7 +6,7 @@ Fresh clone, restore the published baseline, then optionally retrain.
 git clone https://github.com/DataScientest-Studio/jul26_bmlops_int_weather.git
 cd jul26_bmlops_int_weather
 uv sync
-cp .env.example .env          # SUPABASE_URL + SUPABASE_KEY only
+cp .env.example .env          # fill SUPABASE_*, remove the 4 admin lines (see Setup)
 make dvc-config
 make dvc-pull
 make test
@@ -18,6 +18,7 @@ Retrain through Nginx:
 
 ```bash
 make pipeline                 # train → validate → compare → evaluate
+                              # on a fresh clone this promotes to the shared catalog — see Model registry
 make predict
 ```
 
@@ -30,17 +31,34 @@ make up                       # ingestion → preprocess → API → Nginx
 make register-dataset
 ```
 
-Use a fully observed date (usually two days ago). `RainTomorrow` needs the next
-day's rain.
+`make up` fetches the day two days ago by default (`RainTomorrow` needs the next
+day's rain). For another day: `OPEN_METEO_DATE=YYYY-MM-DD make up`.
+`make register-dataset` writes to the shared Storage bucket and `dataset_versions`.
 
-Publish a new baseline (pointers + catalog), then commit the DVC files with the
-code. See README "Publish a new baseline".
+Publish a new baseline — when you intend the local artifacts to become the team
+restore point:
+
+```bash
+make dvc-repro
+make pipeline
+make register-dataset
+uv run dvc add data/raw/incremental models/best_model.joblib
+make dvc-commit
+make dvc-push
+git add dvc.lock data/raw/incremental.dvc models/best_model.joblib.dvc
+```
+
+Do not use `make dvc-add-model` here yet: it still adds the old
+`rain_classifier.joblib` + `train.json` pointers.
+
+Commit the updated DVC pointers with the code. Verify from an empty `data/`
+and `models/` with `make dvc-pull`.
 
 ## CI
 
-On `master` PRs:
+On push and PRs to `master` / `main`:
 
-- Host: `uv sync --locked`, ruff, pytest (`not gateway`)
-- Docker: build images, start API + Nginx, run unit + live TLS/429
+- Host: `uv sync --locked`, `ruff check` + `ruff format --check`, pytest (skips tests marked `gateway`)
+- Docker: build images, start API + Nginx, run unit + live HTTPS / rate-limit tests
 
 Release workflow pushes images to `ghcr.io` from `master`.
