@@ -17,6 +17,21 @@ release owner should promote; everyone else uses `make api` / `make predict`.
 
 `public.model_versions` mirrors releases in Postgres (catalog: training snapshot, stage `candidate` / `champion` / `previous`); MLflow stays the source of truth for the alias.
 
+## What a training run records
+
+Experiment `weather-rainfall-classifier`, one run per training.
+
+| Logged | Content |
+| --- | --- |
+| Params | `n_estimators`, `max_depth`, `learning_rate`, `subsample`, `colsample_bytree`, `random_state`, `train_rows`, `scale_pos_weight`, `negative_count`, `positive_count` |
+| Metrics at training | `train_accuracy`, `train_precision`, `train_recall`, `train_f1`, `train_roc_auc` |
+| Metrics added by `make compare` | `validation_*`, `candidate_recall`, `candidate_roc_auc` |
+| Tags | `stage`, `dataset_sha256`, `parent_sha256`, `git_commit`, `preprocessing_version` |
+| Artifacts | `model/`, `joblib/rain_classifier.joblib`, `dataset/manifest.json`, `lineage/release.json`, `metrics/train.json` |
+| Added by `make validate` / `make evaluate` | `metrics/validation.json`, `metrics/evaluation.json`. Test metrics stay a file, never a run metric |
+
+The run registers a new version of the model, tags it with dataset_sha256 and git_commit, and moves @candidate to it. lineage/release.json connects run, version, model hash, dataset hash and commit together.
+
 ## First champion
 
 `make baseline` bootstraps the empty alias once: random search (12 draws,
@@ -86,6 +101,9 @@ DVC tracks only the served model, `models/best_model.joblib.dvc`. Candidates
 | Concern | File |
 | --- | --- |
 | Log + register | `src/weather_mlops/models/tracking.py` |
+| Release check | `src/weather_mlops/models/release.py` |
 | Alias move | `src/weather_mlops/models/comparison.py` |
+| Validation / test reports | `src/weather_mlops/models/evaluation.py` |
+| Baseline runs | `src/weather_mlops/models/baseline.py` |
 | Load champion | `src/weather_mlops/models/predict.py` |
 | Names / thresholds | `src/weather_mlops/config/settings.py` (`mlflow_*`) |
