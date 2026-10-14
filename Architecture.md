@@ -91,6 +91,29 @@ brings up the orchestrator on its own Docker network; the webserver and the
 scheduler also join `weather_network`, so DAG containers reach nginx/api and
 Grafana reaches the Airflow REST API.
 
+## MLflow server
+
+```mermaid
+flowchart LR
+  clients["API, compare, baseline,<br/>Evidently, Airflow tasks"] -->|"http://mlflow:8080"| server["mlflow server 3.16<br/>127.0.0.1:8080"]
+  server --> sqlite[("SQLite<br/>./mlflow-data/mlflow.db")]
+  server -->|"--serve-artifacts"| s3[("s3://weather-mlops-mlflow")]
+```
+
+| Part | Where |
+| --- | --- |
+| Runs, metrics, tags, registry, aliases | SQLite `./mlflow-data/mlflow.db` | 
+| Artifacts (models, reports, manifests) | `s3://weather-mlops-mlflow` | 
+| S3 keys | `mlflow` container only |
+| Access | `127.0.0.1:8080` on the host, `mlflow:8080` in Compose |
+
+Clients never need S3 keys, only `MLFLOW_TRACKING_URI`. Compose and the Airflow
+DAG set it to `http://mlflow:8080`; unset, nothing is tracked.
+
+Two experiments: `weather-rainfall-classifier` for training runs
+([Model registry](Model-registry#what-a-training-run-records)) and
+`weather-monitoring` for Evidently runs ([Monitoring](Monitoring#evidently-job)).
+
 ## Request path
 
 ```mermaid
