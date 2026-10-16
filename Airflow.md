@@ -29,7 +29,7 @@ for that day is already known). A missed week fills in without gaps.
 ## DAG stages
 
 ```
-weather_pipeline:  ingestion → preprocess → reconcile_outcomes → evidently_monitor
+weather_pipeline:  ingestion → preprocess → register_dataset → reconcile_outcomes → evidently_monitor
 weather_retrain:   train → evaluation → compare
 ```
 
@@ -37,6 +37,7 @@ weather_retrain:   train → evaluation → compare
 | --- | --- | --- | --- |
 | `weather_pipeline` | ingestion | `weather-ingestion:latest` | entrypoint |
 | `weather_pipeline` | preprocess | `weather-preprocess:latest` | entrypoint |
+| `weather_pipeline` | register_dataset | `weather-api:latest` | `python3 scripts/register_dataset_version.py --kind all --created-by airflow --source open-meteo` |
 | `weather_pipeline` | reconcile_outcomes | `weather-api:latest` | `python3 -m weather_mlops.data.outcomes` |
 | `weather_pipeline` | evidently_monitor | `weather-api:latest` | `python3 -m weather_mlops.monitoring.drift` (Pushgateway + MLflow + Postgres) |
 
@@ -50,8 +51,8 @@ weather_retrain:   train → evaluation → compare
 (`POST /api/v1/dags/weather_retrain/dagRuns`, conf `{"triggered_by": "grafana"}`),
 at most once per 24h. See [Monitoring](Monitoring).
 
-Training and comparison go through `models:/weather-rainfall-classifier@champion`
-in MLflow. See [Model registry](Model-registry).
+Training registers a new version under `@candidate`; comparison reads
+`models:/weather-rainfall-classifier@champion` in MLflow. See [Model registry](Model-registry).
 
 ## Security boundary
 

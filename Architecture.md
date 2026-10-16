@@ -12,7 +12,7 @@ flowchart LR
     om[Open-Meteo API]
   end
   subgraph airflow[Airflow]
-    daily["weather_pipeline, daily 18:00 Berlin:<br/>ingest → preprocess → reconcile → Evidently"]
+    daily["weather_pipeline, daily 18:00 Berlin:<br/>ingest → preprocess → register →<br/>reconcile → Evidently"]
     retrain["weather_retrain, on alert:<br/>train → evaluation → compare"]
   end
   subgraph supabase[Supabase]
@@ -52,7 +52,7 @@ API picks up the new alias on the next request. Details in
 
 | Piece | Path | Role |
 | --- | --- | --- |
-| FastAPI | `src/weather_mlops/api/main.py` | `/health`, `/predict`, `/predict/live_data`, `/train`, `/metrics` (internal) |
+| FastAPI | `src/weather_mlops/api/main.py` | `/health`, `/predict`, `/predict/live_data`, `/train`, `/monitor/simulate` (demo), `/metrics` (internal) |
 | HTTP Basic | Vault → API process env | Protects predict and train. `/health` stays open |
 | Nginx | `docker/nginx/` | TLS, HTTP→HTTPS, per-IP rate limits. Public edge. `/metrics` → 404 |
 | MLflow | `docker/mlflow/` | Tracking + registry on `127.0.0.1:8080`. Not behind Nginx |
@@ -60,7 +60,7 @@ API picks up the new alias on the next request. Details in
 | DVC | host `make dvc-*` | Restore dataset blobs. Not the production catalog |
 | Postgres | `supabase/schema.sql` | Observations, dataset + model catalog, predictions, drift reports |
 | Storage | buckets `weather-mlops-dvc`, `weather-mlops-mlflow` | Immutable snapshots + MLflow artifacts |
-| Prometheus + Pushgateway | `docker/prometheus/` | Scrape API every 15 s; receive Evidently batch metrics |
+| Prometheus + Pushgateway | `docker/prometheus/` | Scrape API every 5 s; receive Evidently batch metrics |
 | Grafana | `docker/grafana/` | 2 dashboards, 7 alerts, retrain webhook. All provisioned as code |
 | Evidently | `src/weather_mlops/monitoring/drift.py` | Feature drift (warning) + delayed performance (retrain). Each run logged to MLflow experiment `weather-monitoring` |
 

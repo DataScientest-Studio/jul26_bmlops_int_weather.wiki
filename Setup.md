@@ -36,7 +36,7 @@ curl -k https://127.0.0.1/health
 | --- | --- |
 | Public HTTPS + rate limits | `make api` / `make up` |
 | MLflow UI | `http://127.0.0.1:8080` after `make mlflow` or `make up` |
-| Streamlit | `make streamlit` → `http://127.0.0.1:8501` |
+| Full demo stack (API, MLflow, monitoring, Airflow, Streamlit) | `make streamlit` → `http://127.0.0.1:8501` |
 | Scheduled DAG | `make airflow-up` → `http://127.0.0.1:8081` — see [Airflow](Airflow) |
 | Stop | `make down` |
 

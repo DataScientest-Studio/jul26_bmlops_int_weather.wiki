@@ -2,7 +2,7 @@
 
 Prometheus collects, Grafana shows and alerts, Evidently judges data and
 delayed performance. Only one alert retrains: delayed performance on real
-outcomes. Everything else goes to a person.
+outcomes. Everything else is shown in Grafana for an operator.
 
 ```bash
 make monitoring          # MLflow + API + Nginx + Prometheus + Pushgateway + Grafana
@@ -23,7 +23,7 @@ Prometheus `127.0.0.1:9090`, Pushgateway `127.0.0.1:9091`, Grafana
 
 ```mermaid
 flowchart LR
-  api[FastAPI /metrics] -->|scrape 15 s| prom[Prometheus]
+  api[FastAPI /metrics] -->|scrape 5 s| prom[Prometheus]
   ev[Evidently task in weather_pipeline] -->|push| pgw[Pushgateway] --> prom
   prom --> grafana[Grafana]
   grafana -->|"Delayed model performance requests retraining"| hook["webhook POST /api/v1/dags/weather_retrain/dagRuns"]
@@ -45,13 +45,14 @@ Nginx answers `/metrics` with 404 from outside. Prometheus reads it inside
 `python -m weather_mlops.monitoring.drift` runs as the last task of the daily
 `weather_pipeline` DAG, after `reconcile_outcomes` has filled `observed_label`
 in `predictions` with the real next-day weather. Reconcile only looks at
-predictions that still have no label. Evidently compares up to 5000 logged
-prediction rows (all time, no date filter) with the training split.
+predictions that still have no label. The job fetches up to 5000 logged
+prediction rows (all time, no date filter). Drift is computed on a sample of up to 4000 rows
+from each side (served features and training split); delayed performance uses all labelled rows.
 
 | Check | Rule | Effect |
 | --- | --- | --- |
 | Feature drift | 5 columns (`Location`, `MinTemp`, `Humidity3pm`, `Pressure3pm`, `RainToday`), PSI threshold 0.1, drift if ≥ 30% of columns drift | Warning only. Never retrains on its own |
-| Delayed performance | needs ≥ 30 labelled predictions; retrain if recall < 0.75 (a ROC-AUC rule exists in `performance_decision` but the job does not pass the champion score, so it never fires) | Sets `weather_model_retrain_requested = 1` |
+| Delayed performance | needs ≥ 30 labelled predictions; retrain if recall < 0.75, or if delayed ROC-AUC is more than 0.02 below the champion's validation ROC-AUC (recall only when the champion score cannot be read) | Sets `weather_model_retrain_requested = 1` |
 
 Each run writes to three places:
 
